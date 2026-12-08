@@ -1,10 +1,10 @@
 /*
- * BRIMA HC HOME 0.3.17 · PARCHE 7
+ * BRIMA HC HOME 0.3.17 · PARCHE 8
  * App shell disponible sin conexión (solo interfaz; sin operación clínica offline).
  * Se cachean archivos locales y módulos JS estáticos del Firebase SDK.
  * NUNCA se cachean Firestore, Authentication, pacientes, consultas, tokens ni respuestas clínicas.
  */
-const CACHE_NAME = 'brima-shell-v0317-parche7-offline-ui-20262121212';
+const CACHE_NAME = 'brima-shell-v0317-parche8-tablas-pdf-20261208';
 const FIREBASE_SDK_CACHE = 'brima-firebase-sdk-v12-19-0';
 const FIREBASE_SDK_ORIGIN = 'https://www.gstatic.com';
 const FIREBASE_SDK_PREFIX = '/firebasejs/12.19.0/';
