@@ -420,3 +420,87 @@ body[data-brima-specialty="psicologia"] .sidebar{background:linear-gradient(180d
 @media (max-width: 600px) {
   .brima-offline-banner { align-items: flex-start; flex-direction: column; gap: 7px; text-align: left; }
 }
+
+/* BRIMA HC 0.3.17 · Ajuste de tablas anchas en vista previa e impresión */
+.historia-print-preview .clinical-document-table-block{
+  display:block;
+  width:100%;
+  max-width:100%;
+  margin:10px 0 16px;
+  break-inside:auto;
+  page-break-inside:auto;
+}
+.historia-print-preview .clinical-document-table-label{
+  margin:0 0 5px;
+  color:var(--brima-print-color,#356b49);
+  font-size:10px;
+  font-weight:700;
+  line-height:1.35;
+}
+.historia-print-preview .clinical-document-table-block .nutrition-plan-print{
+  width:100%;
+  max-width:100%;
+  margin:0;
+  border-collapse:collapse;
+  table-layout:fixed;
+}
+.historia-print-preview .nutrition-plan-print thead{display:table-header-group}
+.historia-print-preview .nutrition-plan-print tr{break-inside:avoid;page-break-inside:avoid}
+.historia-print-preview .nutrition-plan-print th,
+.historia-print-preview .nutrition-plan-print td{
+  border:1px solid #cbd5cf;
+  padding:5px 4px;
+  vertical-align:top;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+.historia-print-preview .nutrition-plan-print thead th{
+  background:var(--brima-print-color,#4b9b68)!important;
+  color:#fff!important;
+  text-align:center;
+  font-size:8px;
+  font-weight:700;
+}
+.historia-print-preview .nutrition-plan-print thead th:first-child,
+.historia-print-preview .nutrition-plan-print tbody th{width:17%}
+.historia-print-preview .nutrition-plan-print tbody th{
+  background:var(--brima-print-tint,rgba(75,155,104,.09))!important;
+  color:var(--brima-print-color,#356b49)!important;
+  text-align:center;
+  font-size:8px;
+  font-weight:700;
+}
+.historia-print-preview .nutrition-plan-print td{
+  color:#303b34;
+  font-size:9px;
+  white-space:pre-wrap;
+}
+.historia-print-preview .nutrition-plan-print .nutrition-plan-print-note th{
+  width:auto!important;
+  padding:7px 8px!important;
+  background:var(--brima-print-tint,rgba(75,155,104,.09))!important;
+  color:var(--brima-print-color,#356b49)!important;
+  text-align:left!important;
+}
+.historia-print-preview .nutrition-plan-print-note th>span{
+  display:block;
+  font-size:8px;
+  font-weight:700;
+  letter-spacing:.02em;
+}
+.historia-print-preview .nutrition-plan-print-note-content{
+  margin-top:3px;
+  color:#303b34;
+  font-size:9px;
+  font-weight:400;
+  line-height:1.4;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+@media print{
+  .clinical-document-table-block{break-inside:auto;page-break-inside:auto}
+  .nutrition-plan-print{break-inside:auto;page-break-inside:auto}
+  .nutrition-plan-print thead{display:table-header-group}
+  .nutrition-plan-print tr{break-inside:avoid;page-break-inside:avoid}
+}
