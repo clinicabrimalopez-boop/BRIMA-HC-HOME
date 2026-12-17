@@ -504,3 +504,8 @@ body[data-brima-specialty="psicologia"] .sidebar{background:linear-gradient(180d
   .nutrition-plan-print thead{display:table-header-group}
   .nutrition-plan-print tr{break-inside:avoid;page-break-inside:avoid}
 }
+/* BRIMA: espacio adaptable entre las acciones de las tarjetas. */
+.room-card-bottom{
+    gap: 8px;
+    flex-wrap: wrap;
+}
