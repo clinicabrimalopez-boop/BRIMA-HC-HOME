@@ -873,12 +873,13 @@ async function renderQueueContent(){
   const canOpen=state.user.role==='clinician'&&!v._queueRedacted&&['Consulta','En atención'].includes(v.status)&&v.patient_id;
   const canTriage=state.user.role==='nursing'&&!v._queueRedacted&&['Recepción','Enfermería'].includes(v.status)&&v.patient_id;
   const canManage=state.user.role==='reception'&&!v._queueRedacted&&['Recepción','Enfermería'].includes(v.status)&&v.patient_id;
+  const canCancel=['reception','admin'].includes(state.user.role)&&!v._queueRedacted&&!!v.patient_id&&['Recepción','Enfermería','Consulta'].includes(v.status);
   const action=canOpen?`<button type="button" class="btn primary room-card-action" data-room-open="${esc(v.id)}">${v.status==='Consulta'?'Abrir historia clínica':'Reanudar consulta'}</button>`:canTriage?`<button type="button" class="btn primary room-card-action" data-room-triage="${esc(v.id)}">Registrar somatometría</button>`:canManage?`<span class="room-card-hint">Pendiente de enfermería</span>`:v._queueRedacted?`<span class="room-card-hint">Datos reservados</span>`:`<span class="room-card-hint">${esc(statusText)}</span>`;
   const assigned=safeNameFromProfessional(v.assigned_professional_id);
   return `<article class="room-patient-card ${v._queueRedacted?'is-protected':''} ${state.selectedVisitId===v.id?'is-selected':''}" data-visit-card="${esc(v.id)}" tabindex="0" aria-label="${esc(safeName)} · ${esc(statusText)}">
    <div class="room-card-top"><span class="room-card-status ${v.status==='En atención'?'is-care':v.status==='Consulta'?'is-ready':'is-nursing'}"><i></i>${esc(statusText)}</span><time>${esc(formatDate(v.created_at))}</time></div>
    <h4>${esc(safeName||'Paciente')}</h4><div class="room-card-meta"><span>${esc(v.service_specialty||'Servicio por definir')}</span><span class="room-meta-dot">·</span><span>${esc(assigned)}</span></div>
-   <div class="room-card-bottom">${action}</div>
+   <div class="room-card-bottom">${action}${canCancel?`<button type="button" class="btn small danger room-card-action" data-room-cancel="${esc(v.id)}" title="Quita esta llegada de la sala activa sin eliminar el expediente ni su historial">Eliminar Llegada</button>`:''}</div>
   </article>`;
  };
  const html=stages.map(stage=>{
@@ -893,6 +894,7 @@ async function renderQueueContent(){
  });
  $$('[data-room-open]',el).forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();selectVisit(btn.dataset.roomOpen);runQueueAction('consult');}));
  $$('[data-room-triage]',el).forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();selectVisit(btn.dataset.roomTriage);runQueueAction('triage');}));
+  $$('[data-room-cancel]',el).forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();selectVisit(btn.dataset.roomCancel);runQueueAction('cancel');}));
  const selection=$('#queue-selection-status');if(selection&&state.selectedVisitId){const v=state.queue.find(x=>x.id===state.selectedVisitId);if(v)selection.textContent=`Seleccionada: ${v._queueRedacted?'paciente reservado':(v._patientName||shortId(v.patient_id||v.id))} · ${v.service_specialty||'Servicio'} · ${statusLabel(v.status)}`;}
 }
 function renderProfessionalAvailability(){
@@ -981,8 +983,55 @@ async function openAssign(visit){
   onAction:async(action,fd)=>{if(action!=='save')return true;const specialty=String(fd.get('service_specialty')||''),uid=String(fd.get('assigned_professional_id')||'');const pro=state.professionals.find(p=>p.id===uid&&p.role==='clinician'&&p.active===true&&p.specialty===specialty&&isProfessionalOnline(p.id));if(!pro){toast('El profesional está inactivo o ya no tiene una sesión abierta. Selecciona uno disponible.','warning');return false;}const freshVisit=await loadVisitDoc(visit.id);const freshPatient=await getDoc(doc(db,'pacientes',visit.patient_id));if(!freshVisit||!freshPatient.exists())throw new Error('La visita o el expediente dejó de existir.');const pat=freshPatient.data();const ids=Array.isArray(pat.authorized_professional_ids)?pat.authorized_professional_ids.slice():[];const newIds=ids.filter(id=>id!==uid);newIds.push(uid);const at=nowIso();const batch=writeBatch(db);const updatedVisit={...freshVisit,service_specialty:specialty,assigned_professional_id:uid,updated_at:at};const updatedPatient={...pat,authorized_professional_ids:newIds,last_assigned_professional_id:uid,last_service_specialty:specialty,updated_at:at};batch.update(doc(db,'visitas',visit.id),{service_specialty:specialty,assigned_professional_id:uid,updated_at:at});batch.update(doc(db,'pacientes',visit.patient_id),{authorized_professional_ids:newIds,last_assigned_professional_id:uid,last_service_specialty:specialty,updated_at:at});addPatientDirectoryToBatch(batch,visit.patient_id,updatedPatient);addRoomSummaryToBatch(batch,visit.id,updatedVisit);await batch.commit();state.patientsCache.delete(visit.patient_id);await writeAudit('REASIGNAR_SERVICIO_Y_PROFESIONAL',visit.patient_id,visit.id);await loadQueue(true);toast('Servicio y profesional actualizados.');return true;}
  });
 }
-async function cancelVisit(visit){if(!['reception','admin'].includes(state.user.role))return;if(['Atendido','Cancelado'].includes(visit.status)){toast('La visita ya está cerrada.','warning');return;}if(!confirm('La visita dejará de aparecer en la sala activa. El expediente y las notas se conservarán. ¿Cancelar esta llegada?'))return;try{const at=nowIso(),batch=writeBatch(db);batch.update(doc(db,'visitas',visit.id),{status:'Cancelado',closed_at:at,updated_at:at});addRoomSummaryToBatch(batch,visit.id,{...visit,status:'Cancelado',closed_at:at,updated_at:at});await batch.commit();await writeAudit('CAMBIAR_ESTADO_VISITA:Cancelado',visit.patient_id,visit.id);await loadQueue(true);toast('Llegada cancelada; se retiró de la sala activa y el expediente se conservó.');}catch(err){toast(friendlyError(err),'error');}}
+async function cancelVisit(visit){
 
+ if(!['reception','admin'].includes(state.user.role))return;
+
+ const pendingStatuses=['Recepción','Enfermería','Consulta'];
+
+ // Comprobar el estado real de la visita antes de cancelarla.
+ const freshVisit=await loadVisitDoc(visit.id);
+
+ if(!freshVisit||!pendingStatuses.includes(freshVisit.status)){
+  toast('Esta llegada ya no está pendiente; la atención profesional pudo haber iniciado. Actualiza la sala.','warning');
+  await loadQueue(true);
+  return;
+ }
+
+ if(!confirm('La llegada se retirará de la sala activa y quedará marcada como “Cancelado”. El expediente, las valoraciones y el historial clínico se conservarán. ¿Continuar?'))return;
+
+ try{
+
+  const at=nowIso(),batch=writeBatch(db);
+
+  // ÚNICAMENTE cambia el estado de la llegada.
+  batch.update(doc(db,'visitas',visit.id),{
+   status:'Cancelado',
+   closed_at:at,
+   updated_at:at
+  });
+
+  // Actualiza también el resumen de la sala de espera.
+  addRoomSummaryToBatch(batch,visit.id,{
+   ...freshVisit,
+   status:'Cancelado',
+   closed_at:at,
+   updated_at:at
+  });
+
+  await batch.commit();
+
+  // Registrar la operación en auditoría.
+  await writeAudit('ELIMINAR_LLEGADA',freshVisit.patient_id,visit.id);
+
+  await loadQueue(true);
+
+  toast('Llegada eliminada de la sala activa; el expediente y el historial se conservaron.');
+
+ }catch(err){
+  toast(friendlyError(err),'error');
+ }
+}
 function renderReception(){ $('#page-content').innerHTML=pageHeading('Recepción','Registra llegadas, corrige identificación y define la asignación inicial del servicio y profesional responsable. La asignación no puede modificarse después de registrar la llegada.','OPERACIÓN / ADMISIONES')+
  `<div class="card-grid"><div class="stat-card"><span class="stat-icon">＋</span><div class="stat-label">Registrar paciente</div><div class="stat-value">01</div><div class="stat-foot">Crear expediente y llegada</div></div><div class="stat-card"><span class="stat-icon">◉</span><div class="stat-label">Expediente existente</div><div class="stat-value">02</div><div class="stat-foot">Nueva visita sin duplicar persona</div></div></div><div class="panel"><div class="panel-head"><div><h3>Acciones de recepción</h3><p>Selecciona una función. La sala de espera mostrará el resultado cuando la operación se confirme.</p></div></div><div class="actions"><button class="btn primary" id="rec-new">＋ Registrar paciente nuevo</button><button class="btn" id="rec-existing">Nueva llegada de expediente existente</button><button class="btn ghost" id="rec-queue">Volver a sala de espera</button></div></div>`;
  $('#rec-new').onclick=()=>openPatientForm('new');$('#rec-existing').onclick=()=>openExistingCheckin();$('#rec-queue').onclick=()=>goView('queue');
